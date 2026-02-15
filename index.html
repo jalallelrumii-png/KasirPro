@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Kasir Pro UMKM v5</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        [x-cloak] { display: none !important; }
+        body { background-color: #F2F2F7; font-family: -apple-system, system-ui, sans-serif; }
+        .ios-card { background: white; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); }
+        .emerald-premium { background-color: #004D40; }
+        .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 6rem); }
+        input { border: 1px solid #E5E7EB; border-radius: 12px; padding: 12px; width: 100%; font-size: 16px; }
+        input:focus { border-color: #004D40; outline: none; ring: 2px; ring-color: #004D40; }
+        /* Fix modal overlapping */
+        .modal-overlay { z-index: 9999; }
+    </style>
+</head>
+<body x-data="posApp()" x-init="initData()" class="antialiased">
+
+    <header class="emerald-premium text-white pt-12 pb-4 px-6 sticky top-0 z-40 shadow-lg">
+        <div class="flex justify-between items-center mb-4">
+            <h1 class="text-xl font-black tracking-tighter uppercase">PRO KASIR UMKM</h1>
+            <div class="bg-white/20 px-3 py-1 rounded-full text-[9px] font-bold" x-text="online ? 'ONLINE' : 'OFFLINE'"></div>
+        </div>
+        <div class="flex bg-black/10 p-1 rounded-xl">
+            <button @click="tab = 'jual'; showCheckout = false" :class="tab === 'jual' ? 'bg-white text-emerald-900 shadow' : 'text-white'" class="flex-1 py-2 rounded-lg text-xs font-black transition-all">🛍️ JUAL</button>
+            <button @click="tab = 'stok'; showCheckout = false" :class="tab === 'stok' ? 'bg-white text-emerald-900 shadow' : 'text-white'" class="flex-1 py-2 rounded-lg text-xs font-black transition-all">📦 STOK</button>
+        </div>
+    </header>
+
+    <main class="p-4 safe-bottom">
+        
+        <div x-show="showCheckout" 
+             x-transition:enter="transition ease-out duration-300" 
+             x-transition:enter-start="translate-y-full" 
+             x-transition:enter-end="translate-y-0"
+             class="fixed inset-0 modal-overlay flex items-end justify-center" x-cloak>
+            <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="showCheckout = false"></div>
+            <div class="ios-card w-full max-w-xl p-8 relative z-10 rounded-t-[35px] shadow-2xl">
+                <div class="w-12 h-1 bg-gray-200 rounded-full mx-auto mb-6"></div>
+                <h2 class="text-2xl font-black mb-6">Detail Pembayaran</h2>
+                
+                <div class="space-y-5">
+                    <div class="flex justify-between p-4 bg-gray-50 rounded-2xl">
+                        <span class="font-bold text-gray-500">Total Tagihan</span>
+                        <span class="text-2xl font-black text-emerald-800" x-text="formatIDR(totalPrice())"></span>
+                    </div>
+                    
+                    <div>
+                        <label class="text-[10px] font-black text-gray-400 uppercase ml-1">Uang Tunai Diterima</label>
+                        <input type="number" x-model.number="cashInput" class="text-2xl font-black mt-1" placeholder="Rp 0">
+                    </div>
+
+                    <div class="p-4 rounded-2xl border-2 transition-all" :class="cashInput >= totalPrice() ? 'border-emerald-500 bg-emerald-50' : 'border-red-100 bg-red-50'">
+                        <div class="flex justify-between items-center">
+                            <span class="font-bold text-gray-600">Kembalian</span>
+                            <span class="text-2xl font-black" :class="cashInput >= totalPrice() ? 'text-emerald-700' : 'text-red-500'" 
+                                  x-text="formatIDR(Math.max(0, cashInput - totalPrice()))"></span>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-4 pt-4">
+                        <button @click="showCheckout = false" class="flex-1 py-4 font-bold text-gray-400">Batal</button>
+                        <button @click="finalizeSale()" 
+                                :disabled="cashInput < totalPrice()"
+                                class="flex-[2] emerald-premium text-white py-4 rounded-2xl font-black shadow-xl disabled:opacity-20">
+                            CETAK STRUK
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div x-show="tab === 'jual'" x-cloak>
+            <div class="grid grid-cols-2 gap-4">
+                <template x-for="item in inventory" :key="item.id">
+                    <button @click="addToCart(item)" :disabled="item.stok <= 0"
+                            class="ios-card p-5 flex flex-col items-center relative active:scale-95 transition-all"
+                            :class="item.stok <= 0 ? 'opacity-30 grayscale' : 'border border-gray-50'">
+                        <span class="text-4xl mb-3" x-text="item.icon"></span>
+                        <span class="font-black text-gray-800 text-xs text-center" x-text="item.nama"></span>
+                        <span class="text-emerald-700 font-bold text-[10px] mt-2" x-text="formatIDR(item.harga)"></span>
+                        <div class="mt-2 text-[8px] font-black bg-emerald-50 text-emerald-700 px-2 py-1 rounded" x-text="'STOK: ' + item.stok"></div>
+                    </button>
+                </template>
+            </div>
+        </div>
+
+        <div x-show="tab === 'stok'" x-cloak class="space-y-4">
+            <div class="ios-card p-5 space-y-4 border border-emerald-100">
+                <div class="relative">
+                    <input type="text" x-model="searchQuery" placeholder="Cari nama barang..." class="pl-10 bg-gray-50 border-none">
+                    <span class="absolute left-3 top-3.5 opacity-30 text-lg">🔍</span>
+                </div>
+                
+                <div x-show="!searchQuery" class="pt-4 border-t">
+                    <p class="text-[10px] font-black text-gray-400 mb-3 uppercase tracking-widest">Barang Baru</p>
+                    <div class="space-y-3">
+                        <input type="text" x-model="newItem.nama" placeholder="Nama Barang">
+                        <div class="flex gap-3">
+                            <input type="number" x-model.number="newItem.harga" placeholder="Harga Jual">
+                            <input type="number" x-model.number="newItem.stok" placeholder="Stok">
+                        </div>
+                        <button @click="addItem()" class="w-full emerald-premium text-white py-4 rounded-xl font-black">TAMBAH KE STOK</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <template x-for="item in filteredInventory" :key="item.id">
+                    <div class="ios-card p-4 flex justify-between items-center bg-white border border-gray-100">
+                        <div>
+                            <h4 class="font-black text-gray-800 text-sm uppercase" x-text="item.nama"></h4>
+                            <p class="text-[10px] text-emerald-600 font-bold" x-text="formatIDR(item.harga)"></p>
+                        </div>
+                        <div class="flex items-center gap-2 bg-gray-50 p-1 rounded-xl">
+                            <button @click="adjustStock(item.id, -1)" class="w-10 h-10 bg-white shadow-sm rounded-lg font-black text-red-500">-</button>
+                            <span class="w-8 text-center font-black text-sm" x-text="item.stok"></span>
+                            <button @click="adjustStock(item.id, 1)" class="w-10 h-10 bg-white shadow-sm rounded-lg font-black text-emerald-600">+</button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </main>
+
+    <div x-show="cart.length > 0 && tab === 'jual' && !showCheckout" 
+         class="fixed bottom-6 inset-x-4 z-40 transition-all">
+        <div class="ios-card p-6 bg-white shadow-2xl border border-gray-100 rounded-[30px]">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Total Belanja</span>
+                    <h3 class="text-3xl font-black text-emerald-900" x-text="formatIDR(totalPrice())"></h3>
+                </div>
+                <button @click="cart = []; initData()" class="bg-red-50 text-red-500 p-2 rounded-full">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+            </div>
+            <button @click="showCheckout = true" class="w-full emerald-premium text-white py-5 rounded-[20px] font-black text-lg shadow-xl active:scale-95 transition-all">
+                PROSES PEMBAYARAN
+            </button>
+        </div>
+    </div>
+
+    <script>
+        function posApp() {
+            return {
+                tab: 'jual',
+                online: navigator.onLine,
+                showCheckout: false,
+                searchQuery: '',
+                cashInput: 0,
+                cart: [],
+                inventory: [],
+                newItem: { nama: '', harga: '', stok: '', icon: '📦' },
+
+                initData() {
+                    const saved = localStorage.getItem('POS_PRO_V5_FINAL');
+                    this.inventory = saved ? JSON.parse(saved) : [
+                        { id: 1, nama: 'BERAS PANDAN 1KG', harga: 17500, stok: 10, icon: '🌾' },
+                        { id: 2, nama: 'MINYAK ROSE 1L', harga: 20000, stok: 5, icon: '🧪' },
+                        { id: 3, nama: 'GULA PASIR 1KG', harga: 15000, stok: 20, icon: '🍬' }
+                    ];
+                    this.save();
+                    window.addEventListener('online', () => this.online = true);
+                    window.addEventListener('offline', () => this.online = false);
+                },
+
+                save() { localStorage.setItem('POS_PRO_V5_FINAL', JSON.stringify(this.inventory)); },
+
+                get filteredInventory() {
+                    if (!this.searchQuery) return this.inventory;
+                    return this.inventory.filter(i => i.nama.toLowerCase().includes(this.searchQuery.toLowerCase()));
+                },
+
+                addItem() {
+                    if (!this.newItem.nama || !this.newItem.harga) return;
+                    this.inventory.unshift({ id: Date.now(), nama: this.newItem.nama.toUpperCase(), harga: parseInt(this.newItem.harga), stok: parseInt(this.newItem.stok || 0), icon: '📦' });
+                    this.newItem = { nama: '', harga: '', stok: '', icon: '📦' };
+                    this.save();
+                },
+
+                adjustStock(id, val) {
+                    const item = this.inventory.find(i => i.id === id);
+                    if (item) { item.stok = Math.max(0, item.stok + val); this.save(); }
+                },
+
+                addToCart(item) {
+                    const invItem = this.inventory.find(i => i.id === item.id);
+                    if (invItem.stok > 0) {
+                        this.cart.push({...item});
+                        invItem.stok--;
+                        this.save();
+                        if (navigator.vibrate) navigator.vibrate(40);
+                    }
+                },
+
+                totalPrice() { return this.cart.reduce((s, i) => s + i.harga, 0); },
+                formatIDR(n) { return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n); },
+
+                finalizeSale() {
+                    if (this.cashInput < this.totalPrice()) return;
+                    
+                    let struk = `*STRUK DIGITAL*\n${new Date().toLocaleString()}\n---------------------------\n`;
+                    const summary = {};
+                    this.cart.forEach(x => summary[x.nama] = (summary[x.nama] || 0) + 1);
+                    Object.keys(summary).forEach(name => {
+                        const item = this.cart.find(x => x.nama === name);
+                        struk += `${name}\n${summary[name]}x ${this.formatIDR(item.harga)} = ${this.formatIDR(item.harga * summary[name])}\n`;
+                    });
+                    struk += `---------------------------\n*TOTAL: ${this.formatIDR(this.totalPrice())}*\n*TUNAI: ${this.formatIDR(this.cashInput)}*\n*KEMBALI: ${this.formatIDR(this.cashInput - this.totalPrice())}*\n---------------------------\n`;
+                    
+                    window.open(`https://wa.me/?text=${encodeURIComponent(struk)}`, '_blank');
+                    this.cart = []; this.cashInput = 0; this.showCheckout = false; this.save();
+                }
+            }
+        }
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+    </script>
+</body>
+</html>
